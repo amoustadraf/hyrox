@@ -9,7 +9,6 @@ This repository monitors configured HYROX event ticket pages and sends Discord a
 The current setup watches:
 
 - BYD HYROX Osaka, January 21-25, 2027, standard Open Men singles only
-- HYROX Vancouver, December 18-20, 2026, with ticket page discovery
 
 Toronto and Seoul remain in the configuration as past events. The monitor skips each event once the date in its configured time zone passes `eventDates.end` (YYYY-MM-DD). The final race day is included. Events without an end date continue to run.
 
@@ -191,9 +190,7 @@ The monitor can also use `notifications.discord.priorityMention` if a direct men
 
 ## Events With No Ticket Page Yet
 
-Vancouver uses the official HYROX event page for discovery. Osaka uses the direct Japan ticket page.
-
-For events like this, the monitor:
+Osaka uses the direct Japan ticket page. For events configured with only an official event URL, the monitor follows these steps.
 
 1. Fetches the official HYROX event page.
 2. Looks for likely external HYROX/Vivenu ticket-page links.
@@ -477,7 +474,6 @@ Checked BYD | HYROX Osaka | Season 26/27.
 Available monitored athlete tickets: 0
 Skipping GoodLife HYROX Toronto | Season 26/27. Event ended on 2026-10-04.
 Skipping AirAsia HYROX Seoul. Event ended on 2026-11-15.
-Discovered ticket page for HYROX Vancouver: https://ca.hyrox.com/event/hyrox-vancouver-season-26-27-3rygql?useEmbed=true
 ```
 
 Ticket counts and page text can change. The monitor also alerts when a previously available ticket ID gains quantity.

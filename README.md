@@ -7,7 +7,6 @@ This README is the short GitHub-facing overview. Detailed internal handoff docum
 ## Current Events
 
 - [BYD HYROX Osaka](https://hyrox.com/event/byd-hyrox-osaka/), January 21-25, 2027. Priority alerts for standard Open Men singles only.
-- HYROX Vancouver, December 18-20, 2026. All eligible athlete divisions.
 
 The monitor skips each event after its final race day in the local time zone.
 
