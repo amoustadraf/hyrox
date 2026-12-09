@@ -8,9 +8,10 @@ This repository monitors configured HYROX event ticket pages and sends Discord a
 
 The current setup watches:
 
-- GoodLife HYROX Toronto | Season 26/27
-- AirAsia HYROX Seoul | Season 26/27
-- HYROX Vancouver, waiting for the official page to expose a ticket page
+- BYD HYROX Osaka, January 21-25, 2027, standard Open Men singles only
+- HYROX Vancouver, December 18-20, 2026, with ticket page discovery
+
+Toronto and Seoul remain in the configuration as past events. The monitor skips each event once the date in its configured time zone passes `eventDates.end` (YYYY-MM-DD). The final race day is included. Events without an end date continue to run.
 
 The monitor is intentionally conservative. It reads public HYROX/Vivenu page data and checkout availability JSON, but it does not add tickets to cart, bypass purchase queues or checkout controls, solve captchas, reserve tickets, or interact with payment flows.
 
@@ -78,7 +79,7 @@ At a high level, each run does this:
 1. Loads `.env` if present.
 2. Loads `monitor.config.json`.
 3. Loads previous state from `monitor.state.json` locally, or `.monitor-cache/monitor.state.json` in GitHub Actions.
-4. Checks each configured event.
+4. Checks each configured event through its local end date.
 5. Finds or uses the event ticket page.
 6. Reads HYROX/Vivenu `__NEXT_DATA__` JSON from the page HTML.
 7. Derives the checkout URL and reads checkout availability JSON.
@@ -169,7 +170,7 @@ The global ignore list is:
 ]
 ```
 
-All currently tracked events use the global filter and will alert for any available non-charity, non-adaptive athlete ticket unless event-specific filters are added later.
+Osaka restricts `includedCompetitionClasses` to `SOLO_OPEN_M`. The Japan checkout also uses that class for Klook partner inventory. Osaka's `ignoreNamesContaining` list replaces the global list, so it includes all global exclusions plus `KLOOK`. Standard Open Men entries inherit the global priority signal. Dates use `Asia/Tokyo` because morning races can fall on the previous UTC date.
 
 ## Priority Alerts
 
@@ -190,7 +191,7 @@ The monitor can also use `notifications.discord.priorityMention` if a direct men
 
 ## Events With No Ticket Page Yet
 
-Vancouver currently only has an official HYROX event page configured. Seoul now has a direct Korea HYROX ticket page configured.
+Vancouver uses the official HYROX event page for discovery. Osaka uses the direct Japan ticket page.
 
 For events like this, the monitor:
 
@@ -299,7 +300,7 @@ The hourly schedule is:
 - cron: "17 * * * *"
 ```
 
-GitHub schedules use UTC. One hourly run is used to cover Toronto, Seoul, and Vancouver without mapping separate time-zone windows.
+GitHub schedules use UTC. One hourly run covers all configured events.
 
 The workflow:
 
@@ -469,17 +470,14 @@ GitHub Actions should receive the webhook only through the repository secret nam
 
 ## Current Expected Dry Run Shape
 
-With the current live event pages, a healthy dry-run looks like:
+Example output for December 2026 with no available standard Osaka Open Men tickets:
 
 ```text
-Checked GoodLife HYROX Toronto | Season 26/27.
+Checked BYD | HYROX Osaka | Season 26/27.
 Available monitored athlete tickets: 0
-
-Checked AirAsia | HYROX Seoul | Season 26/27.
-Available monitored athlete tickets: 15
-
-Checked HYROX Vancouver.
-No ticket page found yet on the official event page.
+Skipping GoodLife HYROX Toronto | Season 26/27. Event ended on 2026-10-04.
+Skipping AirAsia HYROX Seoul. Event ended on 2026-11-15.
+Discovered ticket page for HYROX Vancouver: https://ca.hyrox.com/event/hyrox-vancouver-season-26-27-3rygql?useEmbed=true
 ```
 
-Exact ticket counts and page text can change as HYROX updates the events. For Seoul, current first-wave/general-sale behavior may show the same ticket IDs with a different available quantity; the monitor now alerts on those quantity increases.
+Ticket counts and page text can change. The monitor also alerts when a previously available ticket ID gains quantity.

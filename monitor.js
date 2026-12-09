@@ -993,6 +993,12 @@ async function main() {
   const alertMessages = [];
 
   for (const eventConfig of configuredEvents) {
+    const { end, timezone } = eventConfig.eventDates || {};
+    if (end && formatDateInTimeZone(checkedAt, timezone) > end) {
+      console.log(`Skipping ${eventConfig.name}. Event ended on ${end}.`);
+      continue;
+    }
+
     const eventState = getEventState(state, eventConfig);
     let ticketPageUrl = eventConfig.ticketPageUrl;
 

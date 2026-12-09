@@ -1,6 +1,28 @@
 {
   "events": [
     {
+      "key": "osaka",
+      "name": "BYD | HYROX Osaka | Season 26/27",
+      "officialEventPageUrl": "https://hyrox.com/event/byd-hyrox-osaka/",
+      "ticketPageUrl": "https://japan.hyrox.com/event/hyrox-osaka-season-26-27-km7hfs?useEmbed=true",
+      "eventDates": {
+        "start": "2027-01-21",
+        "end": "2027-01-25",
+        "timezone": "Asia/Tokyo"
+      },
+      "ticketFilter": {
+        "includedCompetitionClasses": ["SOLO_OPEN_M"],
+        "ignoreNamesContaining": [
+          "CHARITY",
+          "ADAPTIVE",
+          "SPECTATOR",
+          "PHOTO PACKAGE",
+          "FREE U12",
+          "KLOOK"
+        ]
+      }
+    },
+    {
       "key": "toronto",
       "name": "GoodLife HYROX Toronto | Season 26/27",
       "officialEventPageUrl": "https://hyrox.com/event/goodlife-hyrox-toronto-26-27/",

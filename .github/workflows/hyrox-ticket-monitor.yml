@@ -6,8 +6,7 @@ on:
     branches:
       - main
   schedule:
-    # GitHub schedules use UTC. One hourly check keeps Toronto, Chiba, Seoul,
-    # and Vancouver covered without trying to map separate event time zones.
+    # Check all configured events hourly. The monitor uses local race dates.
     - cron: "17 * * * *"
 
 concurrency:
