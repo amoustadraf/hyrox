@@ -6,16 +6,17 @@ on:
     branches:
       - main
   schedule:
-    # Check all configured events hourly. The monitor uses local race dates.
-    - cron: "17 * * * *"
+    # Offset the 15-minute schedule from the start of the hour.
+    - cron: "7,22,37,52 * * * *"
 
 concurrency:
   group: hyrox-ticket-monitor
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
 
@@ -53,6 +54,7 @@ jobs:
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[discord-test]')
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
           DISCORD_ENABLED: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
           HYROX_STATE_FILE: .monitor-cache/monitor.state.json
           HYROX_LOG_FILE: .monitor-cache/monitor.log

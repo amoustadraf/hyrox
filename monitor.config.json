@@ -51,7 +51,7 @@
     "timeoutSeconds": 30,
     "retryAttempts": 3,
     "retryDelaySeconds": 10,
-    "minimumMinutesBetweenChecks": 45,
+    "minimumMinutesBetweenChecks": 15,
     "alertOnlyOnChanges": true,
     "alertOnFirstRunAvailableTickets": true,
     "stateFile": "monitor.state.json",
@@ -94,7 +94,7 @@
     },
     "highInterest": {
       "description": "Use this when you are actively trying to catch returned tickets.",
-      "intervalMinutes": 45,
+      "intervalMinutes": 15,
       "activeHoursLocal": {
         "start": "07:00",
         "end": "23:00"

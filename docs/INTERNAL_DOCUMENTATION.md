@@ -57,7 +57,7 @@ The main configuration file. It defines the watched events, retry behavior, filt
 
 `.github/workflows/hyrox-ticket-monitor.yml`
 
-The GitHub Actions workflow. It runs the monitor hourly, on manual dispatch, and on pushes to `main`. It restores state from the GitHub Actions cache and sends Discord failure notifications when possible.
+The GitHub Actions workflow schedules the monitor every 15 minutes, on manual dispatch, and on pushes to `main`. It restores state from the GitHub Actions cache and sends Discord failure notifications when possible.
 
 `package.json`
 
@@ -184,9 +184,9 @@ Open Men is configured as a priority signal:
 }
 ```
 
-When a new Open Men ticket appears, the Discord message gets a priority header.
+The message lists priority tickets first and shows each ticket once. Each entry includes its local race date and orderable quantity. When checkout supplies a numeric price and currency code, the message shows the listed price before fees. A link to the event ticket page follows the list.
 
-The monitor can also use `notifications.discord.priorityMention` if a direct mention is configured later.
+Set `DISCORD_USER_ID` in GitHub Actions secrets or local `.env` for a personal priority mention. The monitor accepts 17 to 20 digits and falls back to `notifications.discord.priorityMention` when the ID is absent or invalid. Discord can only ping explicitly configured users and roles.
 
 ## Events With No Ticket Page Yet
 
@@ -242,7 +242,7 @@ With the current settings:
 - If an event has no previous baseline and monitored tickets are available, the monitor alerts.
 - If no monitored tickets are available, the monitor quietly writes a baseline.
 - After a baseline exists, the monitor alerts when a new monitored ticket ID appears or an already-seen monitored ticket has a higher available quantity than the previous run.
-- Quantity-increase alerts include the current quantity and the previous quantity, for example `50 available, was 12`.
+- Quantity-increase alerts include the current quantity and the previous quantity, for example `50 available (was 12)`.
 - If the availability detector version changes, existing buyable tickets can be treated as new again.
 - Discord ticket alerts are required before state is saved.
 
@@ -268,6 +268,7 @@ For GitHub Actions:
 1. Open the GitHub repository.
 2. Go to Settings -> Secrets and variables -> Actions.
 3. Add a repository secret named exactly `DISCORD_WEBHOOK_URL`.
+4. Optionally set the repository secret `DISCORD_USER_ID` using Copy User ID on your own Discord profile.
 
 Do not commit a real webhook URL.
 
@@ -289,15 +290,15 @@ The workflow runs on:
 
 - manual dispatch from the GitHub Actions tab
 - push to `main`
-- hourly schedule at minute `17`
+- every 15 minutes at minutes 07, 22, 37 and 52
 
-The hourly schedule is:
+The schedule uses UTC.
 
 ```yaml
-- cron: "17 * * * *"
+- cron: "7,22,37,52 * * * *"
 ```
 
-GitHub schedules use UTC. One hourly run covers all configured events.
+GitHub may delay or drop scheduled runs under load. Manual dispatch, including an authenticated shortcut, starts a check on demand. The workflow uses `check:now` to bypass the 15-minute local interval guard. Concurrent triggers let the current run finish saving state before the next run starts. GitHub can replace an older pending run with a newer one. A 10-minute job timeout bounds a stalled run.
 
 The workflow:
 
@@ -419,7 +420,7 @@ When the monitor fails after retries:
 
 After a later successful run, stale `lastError` data is cleared from the new state.
 
-Some ticket-page problems are handled without failing the workflow. If the event page temporarily lacks `event.tickets`, lacks `__NEXT_DATA__`, or returns transient HTTP statuses such as `429`, `500`, `502`, `503`, or `504`, the monitor treats it as a temporary sale-page/readability issue. It sends a Discord alert only when the event transitions from a normal/readable state into a temporary unreadable state; repeated unreadable runs stay quiet until the event becomes readable again. It will use a cached checkout URL if one exists. If both the event page and checkout page are unreadable, it writes `ticket_page_temporarily_unreadable` or `ticket_checkout_temporarily_unreadable` in event state and preserves the previous active ticket IDs and quantities. This avoids repeated Discord error spam during public-sale waiting rooms while still making the condition visible in logs/state.
+Missing `event.tickets`, missing `__NEXT_DATA__`, and HTTP 429, 500, 502, 503 or 504 on either page count as temporary visibility issues. If the event page fails, the monitor tries the saved checkout URL when available. It decides which visibility alert to send after the checkout attempt. A failed event page and a failed checkout produce a single warning. The last successful ticket counts stay in state when checkout is unavailable. Repeated warnings are suppressed until both pages are readable again. A working checkout can still generate a separate ticket alert during a visibility issue.
 
 ## Logs And Diagnostics
 

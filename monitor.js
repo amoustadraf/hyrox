@@ -139,7 +139,7 @@ function serializeError(error) {
 function isTemporaryTicketPageError(error) {
   const message = error?.message || String(error);
   return (
-    /Could not find event\.tickets in the event page JSON/i.test(message) ||
+    /Could not find event\.tickets in the (event|checkout) page JSON/i.test(message) ||
     /Could not find the __NEXT_DATA__ JSON block/i.test(message) ||
     /Fetch failed: HTTP (429|500|502|503|504)\b/i.test(message)
   );
@@ -365,6 +365,8 @@ function normalizeTicket(ticket, event) {
     competitionClass: ticket.meta?.competition_class_matching_key,
     competitionDayIndex: ticket.meta?.competition_day_idx,
     date: ticket.relevancyDate?.start || null,
+    price: ticket.price,
+    currency: event.currency,
     availableQuantity: availability.quantity,
     buyable:
       ticket.active === true &&
@@ -661,63 +663,65 @@ function formatTicket(ticket, eventConfig = {}) {
   return `${ticket.name} (${ticket.competitionClass || "unknown class"}, ${date}${available}${previousAvailable})`;
 }
 
-function buildDiscordMessage({ config, eventConfig, event, changedTickets, priorityTickets, ticketFilter }) {
-  const lines = [];
-  const discord = config.notifications?.discord || {};
-  const eventName = event?.name || eventConfig.name || "HYROX event";
-
-  if (priorityTickets.length > 0) {
-    const priorityPrefix =
-      ticketFilter.prioritySignals?.[0]?.discordMessagePrefix ||
-      "PRIORITY ticket available";
-    const mention = discord.priorityMention ? `${discord.priorityMention} ` : "";
-    lines.push(`${mention}${priorityPrefix}: ${eventName}`);
-    for (const ticket of priorityTickets) {
-      lines.push(`- ${formatTicket(ticket, eventConfig)}`);
-    }
-    lines.push("");
-  }
-
-  const mention = discord.mention && priorityTickets.length === 0 ? `${discord.mention} ` : "";
-  lines.push(`${mention}${eventName} new or increased monitored athlete ticket availability detected.`);
-  for (const ticket of changedTickets) {
-    lines.push(`- ${formatTicket(ticket, eventConfig)}`);
-  }
-  lines.push("");
-  lines.push(eventConfig.ticketPageUrl);
-
-  return lines.join("\n").slice(0, 1900);
+function priorityMention(discord) {
+  const id = process.env.DISCORD_USER_ID?.trim();
+  return /^\d{17,20}$/.test(id) ? `<@${id}>` : discord.priorityMention || "";
 }
 
-function buildTemporaryUnreadableMessage({ eventConfig, status, error, ticketPageUrl, checkoutPageUrl }) {
+function formatDiscordTicket(ticket, eventConfig) {
+  const date = formatDateInTimeZone(ticket.date, eventConfig.eventDates?.timezone);
+  const previous = Number.isFinite(ticket.previousAvailableQuantity)
+    ? ` (was ${ticket.previousAvailableQuantity})`
+    : "";
+  const details = [`**${date}**`, `${ticket.availableQuantity} available${previous}`];
+  if (Number.isFinite(ticket.price) && /^[A-Z]{3}$/.test(ticket.currency)) {
+    const price = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: ticket.currency,
+      currencyDisplay: "code"
+    }).format(ticket.price);
+    details.push(`${price} before fees`);
+  }
+  return `- ${ticket.name}\n  ${details.join(" | ")}`;
+}
+
+function buildDiscordMessage({ config, eventConfig, event, changedTickets, priorityTickets, ticketFilter }) {
+  const discord = config.notifications?.discord || {};
+  const eventName = event?.name || eventConfig.name || "HYROX event";
+  const hasPriority = priorityTickets.length > 0;
+  const mention = hasPriority ? priorityMention(discord) : discord.mention;
+  const title = hasPriority
+    ? ticketFilter.prioritySignals?.[0]?.discordMessagePrefix || "Priority ticket available"
+    : "Ticket availability changed";
+  const priorityIds = new Set(priorityTickets.map((ticket) => ticket.id));
+  const otherTickets = changedTickets.filter((ticket) => !priorityIds.has(ticket.id));
+  const lines = [`**${title}**`, eventName, ""];
+  if (mention) lines[0] = `${mention} ${lines[0]}`;
+  for (const ticket of priorityTickets) {
+    lines.push(formatDiscordTicket(ticket, eventConfig));
+  }
+  if (hasPriority && otherTickets.length) lines.push("", "**Other tickets**");
+  for (const ticket of otherTickets) {
+    lines.push(formatDiscordTicket(ticket, eventConfig));
+  }
+  const link = `\n\n[View tickets](<${eventConfig.ticketPageUrl}>)`;
+  return lines.join("\n").slice(0, 1900 - link.length) + link;
+}
+
+function buildTemporaryUnreadableMessage({ eventConfig, status, error, ticketPageUrl }) {
   const runUrl = getGitHubRunUrl();
+  const checkoutReadable = status === "event_page_temporarily_unreadable_checkout_readable";
   const lines = [
-    `HYROX ticket page visibility changed: ${eventConfig.name}`,
-    `Status: ${status}`,
-    `Reason: ${error?.message || "Ticket page temporarily unreadable."}`,
-    "",
-    "This usually means HYROX/Vivenu is serving a queue, waiting room, or sale gate instead of normal ticket JSON."
+    `**Ticket page temporarily unreadable** | ${eventConfig.name}`,
+    "A waiting room, sale gate or site issue may be affecting the page.",
+    checkoutReadable
+      ? "The saved checkout link still provides availability."
+      : "Availability is unknown. The monitor kept the last known ticket counts.",
+    `Reason: ${error.message}`,
+    `[View tickets](<${ticketPageUrl}>)`
   ];
-
-  if (checkoutPageUrl) {
-    lines.push("The monitor will try cached checkout availability JSON when it is still publicly readable.");
-  } else {
-    lines.push("No cached checkout URL is available yet, so the monitor preserved the last known state.");
-  }
-
-  lines.push("");
-  lines.push(ticketPageUrl);
-
-  if (checkoutPageUrl) {
-    lines.push(checkoutPageUrl);
-  }
-
-  if (runUrl) {
-    lines.push("");
-    lines.push(`GitHub run: ${runUrl}`);
-  }
-
-  return lines.filter(Boolean).join("\n").slice(0, 1900);
+  if (runUrl) lines.push(`[GitHub run](<${runUrl}>)`);
+  return lines.join("\n").slice(0, 1900);
 }
 
 async function sendDiscordMessage(config, content) {
@@ -734,12 +738,20 @@ async function sendDiscordMessage(config, content) {
     );
   }
 
+  // Only allow mentions explicitly configured by the operator.
+  const mentions = [priorityMention(discord), discord.mention].join(" ");
+  const allowedMentions = {
+    parse: [],
+    users: Array.from(mentions.matchAll(/<@!?(\d+)>/g), (match) => match[1]),
+    roles: Array.from(mentions.matchAll(/<@&(\d+)>/g), (match) => match[1])
+  };
   const response = await fetch(webhookUrl, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     headers: {
       "content-type": "application/json"
     },
-    body: JSON.stringify({ content })
+    body: JSON.stringify({ content, allowed_mentions: allowedMentions })
   });
 
   if (!response.ok) {
@@ -853,9 +865,7 @@ function maybeQueueTemporaryUnreadableAlert({
   eventConfig,
   eventState,
   status,
-  error,
-  ticketPageUrl,
-  checkoutPageUrl
+  error
 }) {
   const previousStatus = eventState.lastResult?.status;
 
@@ -874,8 +884,7 @@ function maybeQueueTemporaryUnreadableAlert({
       eventConfig,
       status,
       error,
-      ticketPageUrl,
-      checkoutPageUrl
+      ticketPageUrl: eventConfig.ticketPageUrl
     })
   );
 }
@@ -1083,9 +1092,7 @@ async function main() {
           eventConfig: resolvedEventConfig,
           eventState,
           status: "ticket_page_temporarily_unreadable",
-          error,
-          ticketPageUrl,
-          checkoutPageUrl
+          error
         });
 
         nextState.events[eventConfig.key] = buildUnavailableTicketPageState({
@@ -1106,16 +1113,6 @@ async function main() {
 
       console.warn(`Ticket event page temporarily unreadable for ${eventConfig.name}; using cached checkout URL.`);
       console.warn(`Reason: ${error.message}`);
-      maybeQueueTemporaryUnreadableAlert({
-        config,
-        alertMessages,
-        eventConfig: resolvedEventConfig,
-        eventState,
-        status: "event_page_temporarily_unreadable_checkout_readable",
-        error,
-        ticketPageUrl,
-        checkoutPageUrl
-      });
     }
 
     let checkoutEvent = null;
@@ -1139,9 +1136,7 @@ async function main() {
         eventConfig: resolvedEventConfig,
         eventState,
         status: "ticket_checkout_temporarily_unreadable",
-        error,
-        ticketPageUrl,
-        checkoutPageUrl
+        error
       });
 
       nextState.events[eventConfig.key] = buildUnavailableTicketPageState({
@@ -1158,6 +1153,17 @@ async function main() {
       console.log("Ticket checkout temporarily unreadable; preserving previous availability state.");
       console.log(`Reason: ${error.message}`);
       continue;
+    }
+
+    if (eventPageError) {
+      maybeQueueTemporaryUnreadableAlert({
+        config,
+        alertMessages,
+        eventConfig: resolvedEventConfig,
+        eventState,
+        status: "event_page_temporarily_unreadable_checkout_readable",
+        error: eventPageError
+      });
     }
 
     const event = {

@@ -16,7 +16,7 @@ The monitor alerts on:
 
 - new monitored athlete ticket IDs
 - higher available quantity for an already-seen monitored ticket
-- Open Men as a priority alert
+- Open Men as a priority alert with an optional personal Discord mention
 - first entry into a waiting-room/sale-gate unreadable state
 - monitor or workflow failures when Discord is configured
 
@@ -43,11 +43,13 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/replace-me/replace-me
 DISCORD_ENABLED=true
 ```
 
-For GitHub Actions, add a repository secret named exactly `DISCORD_WEBHOOK_URL`.
+For GitHub Actions, add the repository secret `DISCORD_WEBHOOK_URL`. To get tagged on priority alerts, set `DISCORD_USER_ID` to your numeric Discord user ID in GitHub Actions secrets or in your local `.env`.
+
+Ticket alerts show the local race date, available order quantity, listed price before fees when supplied, and a link to the ticket page.
 
 ## Automation
 
-The GitHub workflow runs hourly, on manual dispatch, and on pushes to `main`.
+GitHub Actions schedules a check every 15 minutes at minutes 07, 22, 37 and 52 of each hour. GitHub can [delay or skip scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). Manual dispatch and pushes to `main` also trigger the workflow.
 
 Workflow file:
 
